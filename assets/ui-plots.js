@@ -144,6 +144,15 @@
     }
     app.contacts(f, c, {labels: true});
     app.hallMarkers(f, c);
+    // Keyboard cell cursor, shown while the grid has focus (see the keydown handler in app.js).
+    if (app.geomCursor && document.activeElement === app.$('geometryCanvas')) {
+      const i = Math.min(app.geomCursor.i, c.nx - 1), j = Math.min(app.geomCursor.j, c.ny - 1),
+        cw = Math.max(w / c.nx, 6), ch = Math.max(h / c.ny, 6),
+        x = left + (i + .5) * w / c.nx - cw / 2, y = top + (c.ny - j - .5) * h / c.ny - ch / 2;
+      ctx.lineWidth = 5; ctx.strokeStyle = colors.halo; ctx.strokeRect(x, y, cw, ch);
+      ctx.lineWidth = 2; ctx.strokeStyle = colors.source; ctx.strokeRect(x, y, cw, ch);
+      ctx.lineWidth = 1;
+    }
     app.$('gridInfo').textContent = `${c.nx} × ${c.ny} = ${c.nx * c.ny} elements · ${(c.nx + 1) * (c.ny + 1)} nodes`;
   };
   // Hall voltage probes P+ and P− (small squares), with collision-aware labels shared with SVG exports.
@@ -176,6 +185,8 @@
       B = 38;
     let lo = Math.min(...y),
       hi = Math.max(...y);
+    // The accessible name carries what the curve shows: its range and the span of the x axis.
+    const summary = `${label}, from ${app.fmt(lo)} to ${app.fmt(hi)}; ${xLabel} ${app.fmt(x[0])} to ${app.fmt(x.at(-1))}`;
     if (hi - lo < 1e-12 * Math.max(1, Math.abs(hi))) {
       lo -= Math.max(1e-8, Math.abs(hi) * 1e-5);
       hi += Math.max(1e-8, Math.abs(hi) * 1e-5);
@@ -186,7 +197,7 @@
     }
     const X = v => L + (v - x[0]) / (x.at(-1) - x[0] || 1) * (W - L - R),
       Y = v => H - B - (v - lo) / (hi - lo) * (H - B - T);
-    let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${app.esc(label)}"><text x="${L}" y="11" fill="${colors.text}" font-size="9">${app.esc(label)}</text>`;
+    let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${app.esc(summary)}"><text x="${L}" y="11" fill="${colors.text}" font-size="9">${app.esc(label)}</text>`;
     for (let i = 0; i < 5; i++) {
       // Rounding leaves a tick at e.g. -1.4E-14 instead of 0 for a symmetric waveform: label it 0.
       const tick = lo + (hi - lo) * i / 4,
@@ -196,6 +207,13 @@
     }
     if (x.length === 1) s += `<circle cx="${X(x[0])}" cy="${Y(y[0])}" r="3" fill="${colors.line}"/>`;
     el.innerHTML = s + `<path d="${x.map((v, i) => `${i ? 'L' : 'M'}${X(v)},${Y(y[i])}`).join(' ')}" fill="none" stroke="${colors.line}" stroke-width="2"/><text x="${W - R}" y="${H - 2}" text-anchor="end" fill="${colors.text}" font-size="9">${app.esc(xLabel)}</text></svg>`;
+  };
+  // The ends of the colour scale are close to the canvas background (dark blue on the dark theme, pale
+  // yellow on the light one): a hairline in the axis colour keeps the edge of the domain visible.
+  app.domainOutline = function domainOutline({ctx, left, top, w, h}) {
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = app.plotColors().text;
+    ctx.strokeRect(left - .5, top - .5, w + 1, h + 1);
   };
   app.drawResults = function drawResults() {
     if (!app.result || app.$('results').hidden) return;
@@ -241,6 +259,7 @@
       ctx.fillStyle = v === null ? '#56616d' : app.color(hi === lo ? .5 : (v - lo) / (hi - lo));
       ctx.fillRect(left + i * w / c.nx, top + (c.ny - 1 - j) * h / c.ny, w / c.nx + .4, h / c.ny + .4);
     }
+    app.domainOutline(f);
     const arrowPhase = TE.arrowPhase(r, n),
       cos = Math.cos(arrowPhase.theta),
       sin = Math.sin(arrowPhase.theta),
@@ -256,10 +275,9 @@
       const stride = Math.max(1, Math.ceil(Math.max(c.nx, c.ny) / 18));
       if (hasCurrent) {
         ctx.save();
-        ctx.shadowColor = '#0b141d'; ctx.shadowBlur = 2;
-        ctx.strokeStyle = '#f8fafc';
-        ctx.fillStyle = '#f8fafc';
-        ctx.lineWidth = 1.15;
+        ctx.lineJoin = 'round';
+        // A dark casing under the light arrow: the light stroke alone is 1.7:1 on the yellow band.
+        for (const [stroke, width] of [['#0b141d', 3.2], ['#f8fafc', 1.15]])
         for (let j = 0; j < c.ny; j += stride) for (let i = 0; i < c.nx; i += stride) {
           const k = j * c.nx + i,
             u = at(vecX[k]),
@@ -272,6 +290,9 @@
             dy = -v / length * L,
             x = left + (i + .5) * w / c.nx,
             y = top + (c.ny - j - .5) * h / c.ny;
+          ctx.strokeStyle = stroke;
+          ctx.fillStyle = stroke;
+          ctx.lineWidth = width;
           ctx.beginPath();
           ctx.moveTo(x - dx / 2, y - dy / 2);
           ctx.lineTo(x + dx / 2, y + dy / 2);
@@ -284,7 +305,9 @@
           ctx.lineTo(tipx - 4 * Math.cos(a - .5), tipy - 4 * Math.sin(a - .5));
           ctx.lineTo(tipx - 4 * Math.cos(a + .5), tipy - 4 * Math.sin(a + .5));
           ctx.closePath();
-          ctx.fill();
+          // The casing pass outlines the head; only the light pass fills it.
+          if (width > 2) { ctx.lineWidth = 2.4; ctx.stroke(); }
+          else ctx.fill();
         }
         ctx.restore();
       }
@@ -304,9 +327,10 @@
     app.$('scaleMin').textContent = scale.format(lo);
     app.$('scaleMax').textContent = scale.format(hi);
     app.$('scaleUnit').textContent = scale.unit;
+    app.$('resultSummary').textContent = `Colour scale from ${scale.format(lo)} to ${scale.format(hi)} ${scale.unit}. The arrow keys move the probe; its values are read out as it moves.`;
     app.$('fieldCaption').textContent = `${app.$('field').selectedOptions[0].text} · ${n ? n + 'ω' : 'DC'}${n ? ' · ' + (field === 'J' ? 'vector amplitude' : representation) : ''} · ${nodeField ? (n ? 'complex phasors' : 'nodal values') + ' averaged per cell; scale spans nodal values' : 'cell-centered field'}${isPhase ? ` · gray: ${phaseMap.masked} cells at/below ${app.fmt(phaseMap.threshold)} field units` : ''}`;
     const arrowTime = `${n === 1 ? 'ωt' : n + 'ωt'} = ${app.fmt(Number((arrowPhase.theta * 180 / Math.PI).toFixed(1)))}°`;
-    const legend = `${globalThis.TETheme && document.documentElement.dataset.theme === 'light' ? 'Dark blue' : 'White'} = source electrode; magenta = sink. Click to move the probe.`;
+    const legend = `${globalThis.TETheme && document.documentElement.dataset.theme === 'light' ? 'Dark blue' : 'White'} = source electrode; magenta = sink. Click, or use the arrow keys on the focused map, to move the probe.`;
     app.$('vectorNote').textContent = hasCurrent
       ? `Arrows: ${arrowPhase.basis === 'dc' ? 'mean (DC) current' : arrowPhase.basis === 'terminal' ? `current at ${arrowTime}, when the terminal current of this harmonic peaks` : `current at ${arrowTime}, where the current pattern is largest`} (direction and relative magnitude). ${legend} Vectors below 1E-8 of the strongest current harmonic (or 1E-12 A/m²) are hidden to avoid magnifying numerical noise.`
       : `No current arrows: this component carries no current above 1E-8 of the strongest current harmonic (or 1E-12 A/m²). ${legend}`;
@@ -370,12 +394,15 @@
       ctx.fillStyle = app.color(hi === lo ? .5 : (v - lo) / (hi - lo));
       ctx.fillRect(left + i * w / c.nx, top + (c.ny - j - 1) * h / c.ny, w / c.nx + .4, h / c.ny + .4);
     }
+    app.domainOutline(f);
     app.contacts(f, c);
     app.hallMarkers(f, c);
     const scale = app.fieldFormat(lo, hi, surface.unit);
     app.$('surfaceMin').textContent = scale.format(lo);
     app.$('surfaceMax').textContent = scale.format(hi);
     app.$('surfaceUnit').textContent = scale.unit;
+    app.$('surfaceSummary').textContent = `Colour scale from ${scale.format(lo)} to ${scale.format(hi)} ${scale.unit}.`;
+    if (periodic) app.$('profileTime').setAttribute('aria-valuetext', `${app.fmt(r.time[sample] * 1000)} ms, phase ${app.fmt(360 * r.frequency * r.time[sample])}°`);
     app.$('profileCaption').textContent = (periodic ? `t = ${app.fmt(r.time[sample] * 1000)} ms · phase ${app.fmt(360 * r.frequency * r.time[sample])}° · sample ${sample + 1}/${r.samples}` : 'DC stationary') + ` · ${surface.nodal ? 'nodal values averaged per cell; scale spans nodal values' : 'cell-centered values'}` + (r.converged ? '' : ' · UNCONVERGED');
   };
 })(globalThis.TEApp);

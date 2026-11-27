@@ -50,6 +50,26 @@
   syncOrientation();
   narrow?.addEventListener?.('change', syncOrientation);
 
+  // Single-key shortcuts (L, T, ?) can be switched off in the shortcuts dialog: they fire on stray
+  // input from speech recognition. The choice is remembered; Alt and Ctrl shortcuts are not affected.
+  const keysKey = 'TE_3D_singleKeys';
+  let singleKeys = true;
+  try { singleKeys = localStorage.getItem(keysKey) !== 'off'; } catch {}
+  app.singleKeys = () => singleKeys;
+  const keysToggle = $('singleKeys');
+  if (keysToggle) {
+    keysToggle.checked = singleKeys;
+    keysToggle.addEventListener('change', () => {
+      singleKeys = Boolean(keysToggle.checked);
+      try { localStorage.setItem(keysKey, singleKeys ? 'on' : 'off'); } catch {}
+    });
+  }
+  // The status line is cut with an ellipsis when it does not fit: its full text stays available as a title.
+  const statusLine = $('status');
+  const syncStatusTitle = () => { if (statusLine && statusLine.title !== statusLine.textContent) statusLine.title = statusLine.textContent; };
+  if (statusLine && globalThis.MutationObserver) new MutationObserver(syncStatusTitle).observe(statusLine, {childList: true, characterData: true, subtree: true});
+  syncStatusTitle();
+
   const typing = () => /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName ?? '');
   const help = $('shortcutHelp');
   $('helpButton')?.addEventListener('click', () => help?.showModal?.());
@@ -63,7 +83,7 @@
     } else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
       const run = $('run');
       if (run && !run.disabled && !run.hidden) { e.preventDefault(); run.click(); }
-    } else if (!e.ctrlKey && !e.altKey && !e.metaKey && !typing()) {
+    } else if (singleKeys && !e.ctrlKey && !e.altKey && !e.metaKey && !typing()) {
       if (e.key === 't' || e.key === 'T') $('themeToggle')?.click();
       else if (e.key === '?') help?.showModal?.();
     }

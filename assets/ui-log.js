@@ -44,6 +44,8 @@
     const warn = logEntries.filter(e => e.level === 'warn' || e.level === 'error').length;
     const count = $('logCount');
     if (count) count.textContent = warn ? String(warn) : '';
+    // The bare number means nothing when read out: name it on the button.
+    $('logToggle')?.setAttribute('aria-label', warn ? `Log, ${warn} warning${warn === 1 ? '' : 's'} or error${warn === 1 ? '' : 's'}` : 'Log');
   };
   app.history = function history(kind, msg) {
     const entry = {time: new Date(), level: 'info', cat: kind, msg};
@@ -212,7 +214,7 @@
       toggle?.focus();
       return;
     }
-    if (e.ctrlKey || e.altKey || e.metaKey || !(e.key === 'l' || e.key === 'L')) return;
+    if (e.ctrlKey || e.altKey || e.metaKey || !(e.key === 'l' || e.key === 'L') || app.singleKeys?.() === false) return;
     if (/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName ?? '') || $('shortcutHelp')?.open) return;
     setOpen(drawer?.hidden ?? false);
   });

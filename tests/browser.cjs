@@ -233,6 +233,67 @@ async function until(fn, label, ms = 20000) {
     assert(await invalidTab.evaluate('!document.getElementById("materials").hidden'));
     await noErrors(invalidTab);
     passed('worker-based URL autorun and invalid-tab fallback');
+
+    // ---- Accessibility: landmarks and names, keyboard painting and probe, validation links, shortcut switch, reflow ----
+    const a11y = await open(), ev = a11y.evaluate;
+    const key = async (k, modifiers = 0) => {
+      await a11y.command('Input.dispatchKeyEvent', {type: 'keyDown', key: k, modifiers});
+      await a11y.command('Input.dispatchKeyEvent', {type: 'keyUp', key: k, modifiers});
+    };
+    assert(await ev(`document.querySelector('main').classList.contains('content') && !document.querySelector('main header, main aside') && document.querySelector('label[for=presetMaterial]').control.id === 'presetMaterial'`));
+    assert(await ev(`[...document.querySelectorAll('.material-card')].every((c, i) => c.getAttribute('role') === 'group' && c.getAttribute('aria-label') === 'Material ' + (i + 1) && c.querySelector('.remove-material').getAttribute('aria-label') === 'Remove material ' + (i + 1))`));
+    assert.deepEqual(await ev(`[...document.querySelectorAll('.thermal-card, .electrode')].map(c => c.getAttribute('role') + ':' + c.getAttribute('aria-label'))`),
+      ['group:Source electrode', 'group:Sink electrode', 'group:Left thermal boundary', 'group:Right thermal boundary', 'group:Bottom thermal boundary', 'group:Top thermal boundary']);
+    // Palette: the pressed state follows the selection and focus survives the rebuild.
+    await ev(`TEApp.tab('geometry')`);
+    await ev(`(() => { const b = document.querySelector('[data-select="1"]'); b.focus(); b.click(); })()`);
+    assert.deepEqual(await ev(`[document.activeElement.dataset.select, ...[...document.querySelectorAll('.swatch')].map(b => b.getAttribute('aria-pressed'))].slice(0, 3)`), ['1', 'false', 'true']);
+    // Keyboard painting: the first key shows the cursor on the top-left cell, Space paints it, Shift+Right paints the next.
+    const corner = await ev(`(TEApp.config.ny - 1) * TEApp.config.nx`);
+    await ev(`TEApp.config.materialMap[${corner}] = 0, TEApp.config.materialMap[${corner + 1}] = 0, document.getElementById('geometryCanvas').focus()`);
+    await key('ArrowRight');
+    assert.deepEqual(await ev(`[TEApp.geomCursor.i, TEApp.config.materialMap[${corner}]]`), [0, 0]);
+    await key(' ');
+    await key('ArrowRight', 8);
+    assert.deepEqual(await ev(`[TEApp.geomCursor.i, TEApp.config.materialMap[${corner}], TEApp.config.materialMap[${corner + 1}], document.getElementById('preset').value]`), [1, 1, 1, 'custom']);
+    assert(await ev(`!document.getElementById('geometryCell').hidden && document.getElementById('geometryCell').textContent.startsWith('Cell 2, ')`));
+    // An edited model is not replaced by an example without confirmation.
+    await ev(`globalThis.__asked = 0; globalThis.__answer = false; globalThis.confirm = () => (__asked++, __answer)`);
+    await a11y.input('#preset', 'joule');
+    assert.deepEqual(await ev(`[__asked, document.getElementById('preset').value, TEApp.config.materialMap[${corner}]]`), [1, 'custom', 1]);
+    await ev(`__answer = true`); await a11y.input('#preset', 'layers');
+    await until(() => ev(`document.getElementById('preset').value === 'layers'`), 'confirmed example load');
+    // Validation: the summary names the field by its label, links to it, and the field points back at its line.
+    await a11y.input('[data-material="0"] [data-key="rho"]', '-5');
+    await ev(`TEApp.tab('solver')`);
+    assert.deepEqual(await ev(`(() => { const a = document.querySelector('#validationSummary a'), f = document.querySelector('[data-material="0"] [data-key="rho"]'); return [a.textContent, f.getAttribute('aria-describedby'), document.getElementById('validationIssue0').contains(a)]; })()`), ['Material 1 · Density', 'validationIssue0', true]);
+    await a11y.click('#validationSummary a');
+    assert(await ev(`!document.getElementById('materials').hidden && document.activeElement === document.querySelector('[data-material="0"] [data-key="rho"]')`));
+    await a11y.input('#preset', 'layers');
+    await until(() => ev(`document.getElementById('validationSummary').hidden && !document.getElementById('run').disabled`), 'valid model restored');
+    // Keyboard probe on the result map.
+    await ev(`TEApp.runSimulation()`);
+    await until(() => ev('Boolean(TEApp.result) && !TEApp.busy && !TEApp.worker'), 'run for the probe');
+    await ev(`TEApp.tab('results')`); await delay(100);
+    const probe = await ev(`(document.getElementById('resultCanvas').focus(), TEApp.probe)`), readout = await ev(`document.getElementById('probeReadout').textContent`);
+    await key('ArrowRight');
+    assert.deepEqual(await ev(`[TEApp.probe, document.getElementById('probeReadout').textContent !== ${JSON.stringify(readout)}, document.getElementById('resultSummary').textContent.startsWith('Colour scale from ')]`), [probe + 1, true, true]);
+    // Single-key shortcuts can be switched off; modifier shortcuts are unaffected.
+    await ev(`document.activeElement.blur(), document.getElementById('singleKeys').click()`);
+    await key('l');
+    assert(await ev(`document.getElementById('logDrawer').hidden && TEApp.singleKeys() === false`));
+    await ev(`document.getElementById('singleKeys').click()`);
+    await key('l');
+    assert(await ev(`!document.getElementById('logDrawer').hidden`));
+    await key('l');
+    // 400 % zoom (320 × 256 CSS px): the page scrolls as a whole, without a horizontal scrollbar.
+    await a11y.command('Emulation.setDeviceMetricsOverride', {width: 320, height: 256, deviceScaleFactor: 1, mobile: false});
+    for (const tab of ['materials', 'geometry', 'boundaries', 'solver', 'results']) {
+      await ev(`TEApp.tab('${tab}')`); await delay(50);
+      assert.deepEqual(await ev(`[getComputedStyle(document.querySelector('.scroll')).overflowY, document.documentElement.scrollHeight > innerHeight, document.documentElement.scrollWidth <= innerWidth]`), ['visible', true, true], 'reflow on ' + tab);
+    }
+    await noErrors(a11y);
+    passed('accessibility: landmarks, names, keyboard painting and probe, validation links, shortcut switch and reflow');
     console.log(`\n${checks} browser smoke checks passed.`);
   } finally {
     if (socket?.readyState === WebSocket.OPEN) try { await send('Browser.close'); } catch {}

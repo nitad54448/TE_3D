@@ -70,13 +70,54 @@
   };
   app.$('geometryCanvas').onpointerup = endPaint;
   app.$('geometryCanvas').onpointercancel = endPaint;
+  // Keyboard painting: a cell cursor moved with the arrow keys; Space or Enter paints the cell, Shift
+  // paints while moving. The first key only shows the cursor (top-left cell), it does not move it.
+  const geometryCanvas = app.$('geometryCanvas');
+  geometryCanvas.addEventListener('keydown', e => {
+    if (app.busy || app.worker || app.importingProject || e.ctrlKey || e.altKey || e.metaKey) return;
+    const c = app.config,
+      paintKey = e.key === ' ' || e.key === 'Enter',
+      move = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1]}[e.key];
+    if (!paintKey && !move && e.key !== 'Home' && e.key !== 'End') return;
+    e.preventDefault?.();
+    const fresh = !app.geomCursor;
+    let {i, j} = app.geomCursor ?? {i: 0, j: c.ny - 1};
+    if (!fresh && move) { i += move[0]; j += move[1]; }
+    if (!fresh && e.key === 'Home') i = 0;
+    if (!fresh && e.key === 'End') i = c.nx - 1;
+    i = Math.min(c.nx - 1, Math.max(0, i));
+    j = Math.min(c.ny - 1, Math.max(0, j));
+    app.geomCursor = {i, j};
+    if (paintKey || (e.shiftKey && !fresh)) app.paintCell(j * c.nx + i);
+    app.drawGeometry();
+    const note = app.$('geometryCell');
+    note.hidden = false;
+    note.textContent = `Cell ${i + 1}, ${j + 1} of ${c.nx} × ${c.ny} (from the bottom left) · ${c.materials[c.materialMap[j * c.nx + i]]?.name ?? ''}`;
+  });
+  geometryCanvas.addEventListener('keyup', e => { if (e.key === ' ' || e.key === 'Enter' || e.key === 'Shift' || e.key.startsWith('Arrow')) endPaint(); });
+  geometryCanvas.addEventListener('focus', () => app.drawGeometry());
+  geometryCanvas.addEventListener('blur', () => { endPaint(); app.drawGeometry(); });
   app.$('palette').onclick = e => {
     const b = e.target.closest('[data-select]');
     if (b) {
+      // The palette is rebuilt: keep keyboard focus on the chosen material.
+      const focused = app.$('palette').contains(document.activeElement);
       app.selected = Number(b.dataset.select);
       app.palette();
+      if (focused) app.$('palette').querySelector(`[data-select="${app.selected}"]`)?.focus();
     }
   };
+  // A line of the validation summary leads to its field, on whichever tab it is.
+  app.$('validationSummary').addEventListener('click', e => {
+    const link = e.target.closest?.('[data-issue]');
+    if (!link) return;
+    e.preventDefault?.();
+    const target = app.validationIssueTargets?.[Number(link.dataset.issue)];
+    if (!target?.isConnected) return;
+    const panel = target.closest('[role=tabpanel]');
+    if (panel?.hidden) app.tab(panel.id);
+    target.focus();
+  });
   app.$('applyGrid').onclick = app.applyMesh;
   app.$('fill').onclick = app.fillMaterial;
   app.$('addMaterial').onclick = app.addMaterial;
@@ -122,6 +163,19 @@
     app.probe = Math.round(y * c.ny) * (c.nx + 1) + Math.round(x * c.nx);
     app.drawResults();
   };
+  // Keyboard probe: the arrow keys move it node by node (Shift: five nodes), Home and End along the row.
+  app.$('resultCanvas').addEventListener('keydown', e => {
+    if (app.busy || !app.result || e.ctrlKey || e.altKey || e.metaKey) return;
+    const c = app.result.config,
+      step = e.shiftKey ? 5 : 1,
+      move = {ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, step], ArrowDown: [0, -step], Home: [-c.nx, 0], End: [c.nx, 0]}[e.key];
+    if (!move) return;
+    e.preventDefault?.();
+    const i = Math.min(c.nx, Math.max(0, app.probe % (c.nx + 1) + move[0])),
+      j = Math.min(c.ny, Math.max(0, Math.floor(app.probe / (c.nx + 1)) + move[1]));
+    app.probe = j * (c.nx + 1) + i;
+    app.drawResults();
+  });
   for (const id of ['field', 'harmonic', 'representation', 'arrows', 'terminalTrace']) app.$(id).onchange = app.drawResults;
   for (const id of ['profileField', 'profileTime']) app.$(id).addEventListener('input', app.drawProfile);
   app.$('excitationMode').addEventListener('change', app.modes);

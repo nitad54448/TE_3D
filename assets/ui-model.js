@@ -13,19 +13,19 @@
   };
   app.materialsForm = function materialsForm() {
     const canRemove = app.config.materials.length > 1;
-    app.$('materialCards').innerHTML = app.config.materials.map((m, i) => `<div class="material-card" data-material="${i}" style="--material-color:${TE.materialColor(m.color)}"><div class="name-row"><label>Material ${i + 1}<input data-key="name" maxlength="200" value="${app.esc(m.name)}"></label><label>Color<input type="color" data-key="color" value="${TE.materialColor(m.color)}"></label><button type="button" class="remove-material" data-remove="${i}" title="Remove material" ${canRemove ? '' : 'disabled'}>✕</button></div><div class="grid2">${app.input('Density', 'rho', m.rho, 'kg/m³')}${app.input('Heat capacity', 'Cp', m.Cp, 'J/kg K')}${app.input('Thermal conductivity', 'k', m.k, 'W/m K')}${app.input('Electrical conductivity', 'sigma', m.sigma, 'S/m')}${app.input('Resistivity slope β', 'beta', m.beta ?? 0, '1/K')}${app.input('Seebeck α₃₀₀', 'alpha', m.alpha, 'µV/K', 6)}${app.input('Seebeck slope α′', 'alphaSlope', m.alphaSlope ?? 0, 'µV/K²', 6)}${app.input('Hall coefficient R_H', 'hall', m.hall ?? 0, 'm³/C')}${app.input('Nernst coefficient N', 'nernst', m.nernst ?? 0, 'V/(K·T)')}${app.input('Righi–Leduc S', 'righiLeduc', m.righiLeduc ?? 0, '1/T')}${app.input('Magnetoresistance m', 'magnetoresistance', m.magnetoresistance ?? 0, '1/T²')}</div></div>`).join('');
+    app.$('materialCards').innerHTML = app.config.materials.map((m, i) => `<div class="material-card" role="group" aria-label="Material ${i + 1}" data-material="${i}" style="--material-color:${TE.materialColor(m.color)}"><div class="name-row"><label>Material ${i + 1}<input data-key="name" maxlength="200" value="${app.esc(m.name)}"></label><label>Color<input type="color" data-key="color" value="${TE.materialColor(m.color)}"></label><button type="button" class="remove-material" data-remove="${i}" title="Remove material" aria-label="Remove material ${i + 1}" ${canRemove ? '' : 'disabled'}>✕</button></div><div class="grid2">${app.input('Density', 'rho', m.rho, 'kg/m³')}${app.input('Heat capacity', 'Cp', m.Cp, 'J/kg K')}${app.input('Thermal conductivity', 'k', m.k, 'W/m K')}${app.input('Electrical conductivity', 'sigma', m.sigma, 'S/m')}${app.input('Resistivity slope β', 'beta', m.beta ?? 0, '1/K')}${app.input('Seebeck α₃₀₀', 'alpha', m.alpha, 'µV/K', 6)}${app.input('Seebeck slope α′', 'alphaSlope', m.alphaSlope ?? 0, 'µV/K²', 6)}${app.input('Hall coefficient R_H', 'hall', m.hall ?? 0, 'm³/C')}${app.input('Nernst coefficient N', 'nernst', m.nernst ?? 0, 'V/(K·T)')}${app.input('Righi–Leduc S', 'righiLeduc', m.righiLeduc ?? 0, '1/T')}${app.input('Magnetoresistance m', 'magnetoresistance', m.magnetoresistance ?? 0, '1/T²')}</div></div>`).join('');
     app.palette();
     if (app.updateMaterialCap) app.updateMaterialCap();
   };
   app.palette = function palette() {
-    app.$('palette').innerHTML = app.config.materials.map((m, i) => `<button class="swatch ${i === app.selected ? 'active' : ''}" data-select="${i}" style="--swatch:${TE.materialColor(m.color)}"><i></i>${app.esc(m.name)}</button>`).join('');
+    app.$('palette').innerHTML = app.config.materials.map((m, i) => `<button class="swatch ${i === app.selected ? 'active' : ''}" data-select="${i}" aria-pressed="${i === app.selected}" style="--swatch:${TE.materialColor(m.color)}"><i></i>${app.esc(m.name)}</button>`).join('');
   };
   app.boundaryForm = function boundaryForm() {
     app.$('electrodes').innerHTML = ['source', 'sink'].map(name => {
       const e = app.config.electrical;
-      return `<div class="electrode"><h3>${name.toUpperCase()} ELECTRODE</h3><div class="grid3"><label>Side<select id="${name}Side">${['left', 'right', 'bottom', 'top'].map(side => `<option ${side === e[name + 'Side'] ? 'selected' : ''}>${side}</option>`).join('')}</select></label><label>Range start <span>%</span><input id="${name}Start" type="number" ${app.numberAttrs(e[name + 'Range'][0], 2)} min="0" max="100"></label><label>Range end <span>%</span><input id="${name}End" type="number" ${app.numberAttrs(e[name + 'Range'][1], 2)} min="0" max="100"></label></div></div>`;
+      return `<div class="electrode" role="group" aria-label="${name === 'source' ? 'Source' : 'Sink'} electrode"><h3>${name.toUpperCase()} ELECTRODE</h3><div class="grid3"><label>Side<select id="${name}Side">${['left', 'right', 'bottom', 'top'].map(side => `<option ${side === e[name + 'Side'] ? 'selected' : ''}>${side}</option>`).join('')}</select></label><label>Range start <span>%</span><input id="${name}Start" type="number" ${app.numberAttrs(e[name + 'Range'][0], 2)} min="0" max="100"></label><label>Range end <span>%</span><input id="${name}End" type="number" ${app.numberAttrs(e[name + 'Range'][1], 2)} min="0" max="100"></label></div></div>`;
     }).join('');
-    app.$('thermalCards').innerHTML = ['left', 'right', 'bottom', 'top'].map(side => { const b = app.config.thermal[side]; return `<div class="thermal-card" data-side="${side}"><h3>${side.toUpperCase()}</h3><label>Condition<select data-key="kind">${['temperature', 'flux', 'convection'].map(k => `<option value="${k}" ${b.kind === k ? 'selected' : ''}>${{
+    app.$('thermalCards').innerHTML = ['left', 'right', 'bottom', 'top'].map(side => { const b = app.config.thermal[side]; return `<div class="thermal-card" role="group" aria-label="${side[0].toUpperCase() + side.slice(1)} thermal boundary" data-side="${side}"><h3>${side.toUpperCase()}</h3><label>Condition<select data-key="kind">${['temperature', 'flux', 'convection'].map(k => `<option value="${k}" ${b.kind === k ? 'selected' : ''}>${{
       temperature: 'Temperature · K',
       flux: 'Outward total flux · W/m²',
       convection: 'Convection · ambient K'
@@ -211,8 +211,12 @@
       f = app.geomFrame;
     if (x < f.left || x >= f.left + f.w || y < f.top || y >= f.top + f.h) return;
     const i = Math.floor((x - f.left) / f.w * app.config.nx),
-      j = app.config.ny - 1 - Math.floor((y - f.top) / f.h * app.config.ny),
-      k = j * app.config.nx + i;
+      j = app.config.ny - 1 - Math.floor((y - f.top) / f.h * app.config.ny);
+    app.paintCell(j * app.config.nx + i);
+  };
+  // Shared by pointer strokes and the keyboard cell cursor of the material grid.
+  app.paintCell = function paintCell(k) {
+    if (app.busy || app.worker || app.importingProject) return;
     if (app.config.materialMap[k] === app.selected) return;
     app.config.materialMap[k] = app.selected;
     app.paintChanged = true; // validated once when the stroke ends
@@ -258,11 +262,26 @@
     if (electrode) return electrode[2] === 'Side' ? [app.$(electrode[1] + 'Side')] : [app.$(electrode[1] + 'Start'), app.$(electrode[1] + 'End')];
     return [];
   };
+  // The name a user sees for a field: its card (material, thermal side, electrode) and its label text.
+  // Empty when the label cannot be read; the validation summary then falls back to the model path.
+  app.fieldLabel = function fieldLabel(e) {
+    try {
+      const label = e.labels?.[0] ?? e.closest?.('label'),
+        name = label?.childNodes ? [...label.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim() : '';
+      if (!name) return '';
+      const card = e.closest?.('[data-material]'), side = e.closest?.('[data-side]'), electrode = e.closest?.('.electrode');
+      const where = card ? `Material ${Number(card.dataset.material) + 1}`
+        : side ? `${side.dataset.side[0].toUpperCase() + side.dataset.side.slice(1)} thermal boundary`
+        : electrode ? electrode.getAttribute?.('aria-label') ?? '' : '';
+      return !where || name.startsWith(where) ? name : `${where} · ${name}`;
+    } catch { return ''; }
+  };
   app.validateUI = function validateUI() {
     const controls = [...document.querySelectorAll('.settings input,.settings select')];
     controls.forEach(e => {
       e.setCustomValidity('');
       e.removeAttribute('aria-invalid');
+      e.removeAttribute('aria-describedby');
       e.removeAttribute('title');
     });
     const issues = [];
@@ -322,12 +341,21 @@
         });
       }
     }
-    for (const issue of issues) for (const e of issue.elements || app.validationTargets(issue.path)) {
-      if (!e) continue;
-      e.setCustomValidity(issue.message);
-      e.setAttribute('aria-invalid', 'true');
-      e.title = issue.message;
-    }
+    // Each listed issue names its field by the visible label and links to it; the field points back at
+    // its line of the summary (aria-describedby), so the message is read with the field, not only in a title.
+    const listed = 10, labels = [];
+    app.validationIssueTargets = [];
+    issues.forEach((issue, index) => {
+      const targets = (issue.elements || app.validationTargets(issue.path)).filter(Boolean);
+      app.validationIssueTargets.push(targets.find(e => !e.disabled) ?? targets[0] ?? null);
+      labels.push(targets[0] ? app.fieldLabel(targets[0]) : '');
+      for (const e of targets) {
+        e.setCustomValidity(issue.message);
+        e.setAttribute('aria-invalid', 'true');
+        e.title = issue.message;
+        if (index < listed) e.setAttribute('aria-describedby', [e.getAttribute?.('aria-describedby'), 'validationIssue' + index].filter(Boolean).join(' '));
+      }
+    });
     // Both boxes are polite live regions: rewrite them only when their text changes, so assistive
     // technology announces a new problem once rather than on every keystroke.
     const show = (id, html) => {
@@ -338,7 +366,7 @@
         box.dataset.shown = html;
       }
     };
-    show('validationSummary', issues.length ? '<strong>Correct these inputs before applying, exporting or running:</strong><ul>' + issues.slice(0, 10).map(e => `<li><b>${app.esc(e.path)}</b> — ${app.esc(e.message)}</li>`).join('') + '</ul>' + (issues.length > 10 ? `<small>${issues.length - 10} more issue(s) are highlighted in the form.</small>` : '') : '');
+    show('validationSummary', issues.length ? '<strong>Correct these inputs before applying, exporting or running:</strong><ul>' + issues.slice(0, listed).map((e, i) => `<li id="validationIssue${i}">${labels[i] ? `<a href="#" data-issue="${i}">${app.esc(labels[i])}</a>` : `<b>${app.esc(e.path)}</b>`} — ${app.esc(e.message)}</li>`).join('') + '</ul>' + (issues.length > listed ? `<small>${issues.length - listed} more issue(s) are highlighted in the form.</small>` : '') : '');
     show('validationWarnings', warnings.length ? '<strong>Check before running (the model still runs):</strong><ul>' + warnings.map(w => `<li>${app.esc(w.message)}</li>`).join('') + '</ul>' : '');
     for (const id of ['run', 'save']) app.$(id).disabled = Boolean(app.busy || app.worker || app.exporting) || issues.length > 0;
     let pending = false,
@@ -767,6 +795,13 @@
   app.loadPreset = async () => {
     if (app.exporting) { app.$('preset').value = app.presetShown; return; }
     if (app.busy || app.worker || app.importingProject) return;
+    // An edited model ("Custom") is not replaced without asking: with the list closed, each arrow key
+    // press selects the next example, which would otherwise discard the edits at once.
+    if (app.presetShown === 'custom' && typeof globalThis.confirm === 'function' &&
+        !globalThis.confirm('Load this example? It replaces the current model, including your edits.')) {
+      app.$('preset').value = app.presetShown;
+      return;
+    }
     const token = ++app.presetToken,
       p = app.$('preset').value,
       presetLabel = app.$('preset').selectedOptions?.[0]?.textContent ?? p,

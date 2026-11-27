@@ -27,7 +27,7 @@
   --on-accent: #04201f;
   --accent-soft: #123b3c;
   --focus: #6fe0d6;
-  --control-border: #3b4d55;
+  --control-border: #5f747d;
   --input-bg: #0a1013;
   --button-bg: #1a252a;
   --button-hover: #22313a;
@@ -73,7 +73,7 @@
   --on-accent: #ffffff;
   --accent-soft: #d4eef2;
   --focus: #1a8aa3;
-  --control-border: #9fb0b6;
+  --control-border: #788b93;
   --input-bg: #ffffff;
   --button-bg: #e8eef0;
   --button-hover: #dbe5e8;
@@ -84,7 +84,7 @@
   --ok: #1b7a3d;
   --error-text: #b42318;
   --error-bg: #fdebe9;
-  --error-border: #e5776e;
+  --error-border: #c9372c;
   --warning-text: #8a5a00;
   --warning-bg: #fdf1d0;
   --disabled-bg: #e8eef0;
@@ -145,7 +145,6 @@ kbd { font: 11px var(--font-mono); padding: 1px 6px; border: 1px solid var(--lin
   grid-template-columns: var(--rail) minmax(0, 1fr);
   grid-template-rows: var(--top) minmax(0, 1fr) var(--bar);
 }
-.shell-main { display: contents; }
 
 .top {
   grid-column: 1 / -1;
@@ -204,6 +203,8 @@ kbd { font: 11px var(--font-mono); padding: 1px 6px; border: 1px solid var(--lin
   visibility: hidden;
 }
 :root[data-theme="light"] .preset-tooltip { color: #f3f8f9; }
+/* Bridge the gap to the button, so the pointer can travel onto the tooltip without closing it. */
+.preset-tooltip::before { content: ""; position: absolute; left: 0; right: 0; top: -8px; height: 8px; }
 .preset-help:not([data-dismissed]):hover .preset-tooltip, .preset-help:not([data-dismissed]):focus-within .preset-tooltip { visibility: visible; }
 
 /* Workflow rail */
@@ -263,6 +264,7 @@ kbd { font: 11px var(--font-mono); padding: 1px 6px; border: 1px solid var(--lin
 .validation-summary strong { font-weight: 700; }
 .validation-summary ul { margin: 6px 0 0; padding-left: 18px; }
 .validation-summary li { margin: 3px 0; }
+.validation-summary a { color: inherit; font-weight: 700; }
 .validation-warning { border-color: var(--warning-text); background: var(--warning-bg); color: var(--warning-text); }
 
 /* Status bar: always visible, always in the same place */
@@ -327,7 +329,11 @@ button.primary:disabled { background: var(--inset-bg); color: var(--muted); bord
 .theme-moon { display: none; }
 :root[data-theme="light"] .theme-sun { display: none; }
 :root[data-theme="light"] .theme-moon { display: block; }
-.preset-help-button { width: 26px; padding: 0; justify-content: center; border-radius: 50%; }
+.preset-help-button { width: 26px; padding: 6px 0 0; justify-content: center; border-radius: 50%; }
+/* Bahnschrift sets capitals above the middle of the line box, so a label looks higher than
+   the icon beside it: move the label down (top padding) and keep the icon centred (negative margin). */
+.top-actions button:not(.icon-button):not(.theme-toggle), .runbox button { padding-top: 6px; }
+.top-actions button:not(.icon-button):not(.theme-toggle) > .ic, .runbox button > .ic { margin-top: -6px; }
 
 input, select {
   display: block;
@@ -386,7 +392,8 @@ label:has(> input:disabled), label:has(> select:disabled) { color: var(--disable
 .probe-note { margin: 14px 0 0 !important; }
 
 .canvas-box { position: relative; width: 100%; height: 400px; background: var(--canvas-bg); border: 1px solid var(--line); }
-.canvas-box canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.canvas-box canvas { display: block; width: 100%; height: 100%; }
+#geometryCanvas { touch-action: none; } /* painting drags; the result maps only take clicks and must not block scrolling */
 .result-box { height: 400px; }
 .empty-overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--muted); pointer-events: none; }
 .palette { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 10px; }
@@ -477,6 +484,7 @@ tbody tr:hover { background: var(--inset-bg); }
 .keys { padding: 4px 14px 14px; }
 .keys > div { display: grid; grid-template-columns: 150px 1fr; gap: 10px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--line); }
 .keys dd { color: var(--text-2); }
+.keys-toggle { height: auto; padding: 0 14px 14px; }
 
 /* ==========================================================================
    RESPONSIVE
@@ -519,6 +527,9 @@ tbody tr:hover { background: var(--inset-bg); }
 .settings > .field-with-tip:first-child { margin-top: 0; }
 .field-controls > .field-with-tip { display: flex; align-items: center; gap: 8px; }
 button.tip { display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; min-width: 0; padding: 1px 0 0; margin-left: 6px; gap: 0; border: 1px solid var(--line-strong); border-radius: 50%; background: transparent; color: var(--muted); font: 600 10px/1 var(--font-sans); vertical-align: 1px; cursor: help; }
+/* 15 px glyph, 25 px pointer target. */
+button.tip { position: relative; }
+button.tip::after { content: ""; position: absolute; inset: -5px; }
 button.tip:hover, button.tip:focus-visible { color: var(--accent); border-color: var(--accent); }
 button.tip:active { transform: none; }
 .tt { position: absolute; z-index: 70; left: 0; top: calc(100% + 2px); width: max-content; max-width: 250px; padding: 7px 9px; background: var(--tooltip-bg); color: var(--text); border: 1px solid var(--line-strong); box-shadow: 0 8px 20px -8px rgba(0, 0, 0, 0.5), 0 2px 4px rgba(0, 0, 0, 0.15); font: 400 12px/1.4 var(--font-sans); text-align: left; text-transform: none; letter-spacing: 0; white-space: normal; display: none; }
@@ -551,5 +562,27 @@ button.tip[aria-expanded="true"] { color: var(--accent); border-color: var(--acc
 .log-list li.lv-ok .msg { color: var(--ok); }
 .log-list li.lv-warn .msg { color: var(--warning-text); }
 .log-list li.lv-error .msg { color: var(--error-text); }
+.log-list li.lv-warn .msg::before { content: "Warning · "; font-weight: 700; }
+.log-list li.lv-error .msg::before { content: "Error · "; font-weight: 700; }
 .log-list[data-filter="warn"] li:not(.lv-warn):not(.lv-error) { display: none; }
 @media (max-width: 860px) { .drawer { left: 0; } }
+
+/* ==========================================================================
+   SHORT VIEWPORTS (e.g. 400 % zoom): the page scrolls as a whole instead of pinning
+   the header, rail and status bar around a content area with no height left.
+   ========================================================================== */
+@media (max-height: 480px) {
+  html, body { height: auto; }
+  .shell { height: auto; min-height: 100vh; min-height: 100dvh; }
+  .rail { overflow-y: visible; }
+  .content { min-height: 0; }
+  .scroll { overflow: visible; }
+  .notices { max-height: none; overflow: visible; }
+  .statusbar { position: sticky; bottom: 0; min-height: var(--bar); }
+  .drawer { position: fixed; }
+}
+@media (max-width: 480px) {
+  .grid3 { grid-template-columns: 1fr 1fr; }
+  .top-actions { flex-wrap: wrap; }
+  .st-local { display: none; }
+}

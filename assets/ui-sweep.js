@@ -104,7 +104,10 @@
     const numbers = valid.filter(v => v !== null && Number.isFinite(v));
     const unit = rows[0]?.unit ?? '';
     const title = key === 'phase' ? 'Phase · °' : key === 'real' ? `Real part · ${unit}` : key === 'imag' ? `Imaginary part · ${unit}` : db ? `Magnitude · dB re ${app.fmt(dbReference)} ${unit}` : `Magnitude · ${unit}`;
-    let svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${app.esc(title)}"><rect width="${W}" height="${H}" fill="${colors.background}"/><text x="${L}" y="16" fill="${colors.text}" font-size="11">${app.esc(title)}</text>`;
+    // The accessible name carries the range of the curve, not only the axis title.
+    const summary = !numbers.length || !rows.length ? title
+      : `${title}, ${numbers.length} point${numbers.length === 1 ? '' : 's'} from ${app.fmt(Math.min(...numbers))} to ${app.fmt(Math.max(...numbers))}; frequency ${app.fmt(rows[0].frequency)} to ${app.fmt(rows.at(-1).frequency)} Hz`;
+    let svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${app.esc(summary)}"><rect width="${W}" height="${H}" fill="${colors.background}"/><text x="${L}" y="16" fill="${colors.text}" font-size="11">${app.esc(title)}</text>`;
     if (!numbers.length) return svg + `<text x="85" y="100" fill="${colors.text}" font-size="12">No valid values for this selection.</text></svg>`;
     let lo = Math.min(...numbers),
       hi = Math.max(...numbers);
