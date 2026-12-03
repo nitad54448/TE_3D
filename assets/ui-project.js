@@ -78,7 +78,7 @@
       app.restoreResultView(project.view, project.result);
       app.drawResults(); app.drawProfile(); app.drawBode();
       app.$('elapsed').textContent = '';
-      app.$('badge').className = '';
+      app.$('badge').className = (project.sweep ? project.sweep.status !== 'complete' || project.sweep.results.some(r => !r.converged) : !project.result.converged) ? 'warning' : '';
       app.$('badge').textContent = project.sweep ? 'PROJECT · SWEEP' : project.result.converged ? 'PROJECT · CONVERGED' : 'PROJECT · UNCONVERGED';
       app.$('status').textContent = project.sweep
         ? `Imported project: ${project.sweep.results.length}/${project.sweep.frequencies.length} frequency points retained (${project.sweep.status}). Saved results are ready to inspect and export.`

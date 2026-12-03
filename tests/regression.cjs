@@ -1804,5 +1804,92 @@ async function check(label, fn) {
     } finally { TE.cycleExtrapolation = extrapolation; }
     assert.equal(TE.cycleExtrapolation([[0], [1], [1.999]], {maxRatio: .995}), null);
   });
+  await check('Ninth review: export cycleStartTime, warning badges, sweepReport scale note, chart margins, bare referenceTemperature, voltageFloor, Bode h, heatColor NaN, hallProbes validation, startup null guard', async () => {
+    // 1. TE.resultReport and terminal.csv agree on saved cycle start time when cycleStartTime is omitted.
+    const noStart = structuredClone(ac); delete noStart.cycleStartTime;
+    const expectedStart = (noStart.periods - 1) / noStart.frequency;
+    assert(TE.resultReport(noStart).html.includes(`Saved cycle start (s)</td><td>${expectedStart}</td>`));
+    assert(TE.resultReport(dc).html.includes('Saved cycle start (s)</td><td>0</td>'));
+    const termCsv = await (await TE.completeResultsFiles(noStart)).find(f => f.name === 'terminal.csv').data.text();
+    assert.equal(Number(termCsv.split(/\r?\n/)[1].split(',')[2]), expectedStart);
+    // 2. retainResults, finishSweep and importProject style unconverged/stopped badges as warning.
+    const {app: a, el: e} = appContext({preset: 'layers', bodeQuantity: 'terminalVoltage', bodeHarmonic: '1',
+      bodeRepresentation: 'polar', bodeReference: 'time', bodeNormalization: 'raw', bodeScale: 'physical',
+      bodeDb: '1', bodeX: '50', bodeY: '50', bodeFloor: '1e-12', bodeUnwrap: 'wrapped'});
+    e('bodeQuantity').querySelector = () => ({});
+    e('bodeReference').options = ['drive', 'time'].map(value => ({value}));
+    a.checkpoint = structuredClone(ac); a.retainResults('Stopped by user.');
+    assert.deepEqual([e('badge').textContent, e('badge').className], ['STOPPED · UNCONVERGED', 'warning']);
+    a.activeSweep = {config: sweep.config, frequencies: [2, 4], results: [structuredClone(results[0])]};
+    a.finishSweep('Stopped by user.', false);
+    assert.deepEqual([e('badge').textContent, e('badge').className], ['SWEEP STOPPED', 'warning']);
+    a.activeSweep = {config: sweep.config, frequencies: [2, 4], results: [structuredClone(results[0]), {...structuredClone(results[1]), converged: false}]};
+    a.finishSweep('Sweep completed with 1 unconverged point(s).', true);
+    assert.deepEqual([e('badge').textContent, e('badge').className], ['SWEEP COMPLETE', 'warning']);
+    a.activeSweep = {config: sweep.config, frequencies: [2, 4], results: results.map(r => structuredClone(r))};
+    a.finishSweep('Sweep completed.', true);
+    assert.deepEqual([e('badge').textContent, e('badge').className], ['SWEEP COMPLETE', '']);
+    const unconvAc = {...structuredClone(ac), converged: false, periodicError: 2};
+    const unconvZip = await TE.zipFiles([...await TE.completeResultsFiles(unconvAc), {name: 'project.json', data: JSON.stringify({
+      format: 'thermoelectric-lab-project', version: TE.projectVersion, kind: 'single', selectedIndex: 0,
+      view: {field: 'temperature', harmonic: 0, representation: 'amplitude', arrows: false, profileField: 'temperature', terminalTrace: 'voltage', timeFraction: 0, probe: 0}, bodeOptions: null})}]);
+    const origFiles = e('projectFile').files;
+    try {
+      e('projectFile').files = [unconvZip];
+      await a.importProject();
+      assert.deepEqual([e('badge').textContent, e('badge').className], ['PROJECT · UNCONVERGED', 'warning'], e('status').textContent);
+    } finally { e('projectFile').files = origFiles; }
+    // 3. sweepReport prints 'dB reference' only when scale === 'db'.
+    const physHtml = app.sweepReport(sweep, results[0], {...bode, representation: 'polar', scale: 'physical'}).html;
+    assert(physHtml.includes('Graphs use physical units.') && !physHtml.includes('dB reference'));
+    const dbHtml = app.sweepReport(sweep, results[0], {...bode, representation: 'polar', scale: 'db', dbReference: 2}).html;
+    assert(dbHtml.includes('Graphs use the dB scale (reference: 2 in module units).'));
+    // 4. app.chart handles empty input, uses symmetric padding near 1e-9 relative spans, and widens L/R for long ticks.
+    a.chart('probeChart', [], [], 'Empty');
+    assert(e('probeChart').innerHTML.includes('No values to display.'));
+    a.chart('probeChart', [0, 1], [300 - 1e-8, 300 + 1e-8], 'Flat');
+    assert(!e('probeChart').innerHTML.includes('299.9999999'));
+    a.chart('probeChart', [0, 333333], [300 - 1e-6, 300 + 1e-6], 'Temperature · K');
+    const tinySvg = e('probeChart').innerHTML;
+    assert(!tinySvg.includes('from 300 to 300') && /<text x="(\d+)" y="11"/.test(tinySvg));
+    const leftMargin = Number(tinySvg.match(/<text x="(\d+)" y="11"/)[1]);
+    assert(leftMargin > 68, `expected widened left margin for long tick, got ${leftMargin}`);
+    // 5. parseMaterialJson checks referenceTemperature on both wrapped and bare objects.
+    const baseMat = {...model().materials[0]};
+    assert.equal(app.parseMaterialJson(JSON.stringify({...baseMat, referenceTemperature: 300})).name, baseMat.name);
+    assert.throws(() => app.parseMaterialJson(JSON.stringify({...baseMat, referenceTemperature: 400})), /300 K/);
+    assert.throws(() => app.parseMaterialJson(JSON.stringify({referenceTemperature: 400, material: baseMat})), /300 K/);
+    assert.throws(() => app.parseMaterialJson(JSON.stringify({material: {...baseMat, referenceTemperature: 400}})), /300 K/);
+    // 6. terminalQuantities.voltageFloor blanks noise voltage harmonic phases in exportSpectrum and terminal_harmonics.csv.
+    const noisyV = structuredClone(ac);
+    noisyV.harmonics = structuredClone(ac.harmonics);
+    noisyV.harmonics.terminalVoltage = [{re: 1, im: 0}, {re: 10, im: 0}, {re: 1e-13, im: 1e-13}, {re: 0, im: 0}];
+    assert(TE.terminalQuantities(noisyV).voltageFloor > 1e-13);
+    let specCsv; a.download = (name, data) => {specCsv = data;}; a.result = noisyV; a.exportSpectrum();
+    assert.equal(specCsv.split('\n')[3].split(',')[3], '');
+    const thCsv = await (await TE.completeResultsFiles(noisyV)).find(f => f.name === 'terminal_harmonics.csv').data.text();
+    assert.equal(thCsv.split(/\r?\n/)[3].split(',')[5], '');
+    // 7. TE.bodeRows flags convection reference with undefined h as inactive.
+    const undefConv = results.map(r => {
+      const copy = structuredClone(r);
+      copy.config.thermal.top = {kind: 'convection', value: {bias: 300, amplitude: 1, phase: 0}};
+      return copy;
+    });
+    assert(TE.bodeRows(undefConv, {reference: 'top'}).every(row => row.reason === 'Convection reference is inactive (h = 0).'));
+    // 8. TE.heatColor handles NaN and undefined without throwing and preserves endpoint clamping.
+    assert.match(TE.heatColor(NaN), /^rgb\(\d+,\d+,\d+\)$/);
+    assert.match(TE.heatColor(undefined), /^rgb\(\d+,\d+,\d+\)$/);
+    assert.equal(TE.heatColor(-Infinity), TE.heatColor(0));
+    assert.equal(TE.heatColor(Infinity), TE.heatColor(1));
+    // 9. TE.validate2DConfig validates hallProbes even when electrical is missing or non-object.
+    const noElec = model(); delete noElec.electrical;
+    noElec.hallProbes = {plus: {x: .5, y: .5}, minus: {x: .5, y: .5}};
+    const noElecIssues = TE.validate2DConfig(noElec);
+    assert(noElecIssues.some(i => i.path === 'electrical') && noElecIssues.some(i => i.path === 'hallProbes.minus'));
+    // 10. startup.js load listener does not throw when #startupError is missing.
+    const handlers = {}, startupPage = {window: {addEventListener: (type, fn) => {handlers[type] = fn;}}, document: {getElementById: () => null}, navigator: {userAgent: 'test'}};
+    vm.runInContext(fs.readFileSync(path.join(root, 'assets', 'startup.js'), 'utf8'), vm.createContext(startupPage));
+    assert.doesNotThrow(() => handlers.load());
+  });
   console.log(failures ? `\n${failures} regression check(s) FAILED, ${checks} passed.` : `\n${checks} regression checks passed.`);
 })().catch(e => {console.error(e); process.exitCode = 1;});

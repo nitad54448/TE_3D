@@ -60,6 +60,7 @@
       app.clearResults('No result: the sweep stopped before its first frequency point. ' + message);
     }
     app.$('badge').textContent = complete ? 'SWEEP COMPLETE' : 'SWEEP STOPPED';
+    app.$('badge').className = !complete || saved.results.some(r => !r.converged) ? 'warning' : '';
     app.$('status').textContent = message + ` ${saved.results.filter(r => r.converged).length}/${saved.frequencies.length} converged frequency points retained.`;
   };
   app.selectSweepPoint = function selectSweepPoint(i) {

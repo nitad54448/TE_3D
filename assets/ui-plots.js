@@ -179,31 +179,43 @@
     const colors = app.plotColors(), el = app.$(id),
       W = el.clientWidth || 450,
       H = 210,
-      L = 65,
-      R = 15,
       T = 20,
       B = 38;
+    if (!x.length || !y.length) {
+      el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${app.esc(label)}"><text x="68" y="11" fill="${colors.text}" font-size="9">${app.esc(label)}</text><text x="68" y="100" fill="${colors.text}" font-size="11">No values to display.</text></svg>`;
+      return;
+    }
     let lo = Math.min(...y),
       hi = Math.max(...y);
     // The accessible name carries what the curve shows: its range and the span of the x axis.
-    const summary = `${label}, from ${app.fmt(lo)} to ${app.fmt(hi)}; ${xLabel} ${app.fmt(x[0])} to ${app.fmt(x.at(-1))}`;
-    if (hi - lo < 1e-12 * Math.max(1, Math.abs(hi))) {
-      lo -= Math.max(1e-8, Math.abs(hi) * 1e-5);
-      hi += Math.max(1e-8, Math.abs(hi) * 1e-5);
+    const rf = app.rangeFormat(lo, hi),
+      summary = `${label}, from ${rf(lo)} to ${rf(hi)}; ${xLabel} ${app.fmt(x[0])} to ${app.fmt(x.at(-1))}`;
+    if (hi - lo <= 1e-9 * Math.max(Math.abs(lo), Math.abs(hi), 1e-12)) {
+      const mid = (lo + hi) / 2,
+        pad = Math.max(Math.abs(mid) * 1e-5, 1e-8);
+      lo = mid - pad;
+      hi = mid + pad;
     } else {
       const d = (hi - lo) * .12;
       lo -= d;
       hi += d;
     }
-    const X = v => L + (v - x[0]) / (x.at(-1) - x[0] || 1) * (W - L - R),
-      Y = v => H - B - (v - lo) / (hi - lo) * (H - B - T);
-    let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${app.esc(summary)}"><text x="${L}" y="11" fill="${colors.text}" font-size="9">${app.esc(label)}</text>`;
-    for (let i = 0; i < 5; i++) {
+    const ticks = Array.from({length: 5}, (_, i) => {
       // Rounding leaves a tick at e.g. -1.4E-14 instead of 0 for a symmetric waveform: label it 0.
       const tick = lo + (hi - lo) * i / 4,
         v = Math.abs(tick) < 1e-9 * (hi - lo) ? 0 : tick,
         xx = x[0] + (x.at(-1) - x[0]) * i / 4;
-      s += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="${colors.grid}" stroke-dasharray="3 5"/><text x="${L - 8}" y="${Y(v) + 3}" text-anchor="end" fill="${colors.text}" font-size="9">${app.tick(v, lo, hi)}</text><text x="${X(xx)}" y="${H - 18}" text-anchor="middle" fill="${colors.text}" font-size="9">${app.fmt(xx)}</text>`;
+      return {v, xx, yText: app.tick(v, lo, hi), xText: app.fmt(xx)};
+    });
+    const maxYChars = Math.max(...ticks.map(t => t.yText.length)),
+      lastXChars = ticks.at(-1).xText.length,
+      L = Math.min(Math.floor(W * 0.4), Math.max(68, Math.ceil(maxYChars * 6 + 14))),
+      R = Math.min(Math.floor(W * 0.15), Math.max(24, Math.ceil(lastXChars * 3 + 6)));
+    const X = v => L + (v - x[0]) / (x.at(-1) - x[0] || 1) * (W - L - R),
+      Y = v => H - B - (v - lo) / (hi - lo) * (H - B - T);
+    let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${app.esc(summary)}"><text x="${L}" y="11" fill="${colors.text}" font-size="9">${app.esc(label)}</text>`;
+    for (const {v, xx, yText, xText} of ticks) {
+      s += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="${colors.grid}" stroke-dasharray="3 5"/><text x="${L - 8}" y="${Y(v) + 3}" text-anchor="end" fill="${colors.text}" font-size="9">${yText}</text><text x="${X(xx)}" y="${H - 18}" text-anchor="middle" fill="${colors.text}" font-size="9">${xText}</text>`;
     }
     if (x.length === 1) s += `<circle cx="${X(x[0])}" cy="${Y(y[0])}" r="3" fill="${colors.line}"/>`;
     el.innerHTML = s + `<path d="${x.map((v, i) => `${i ? 'L' : 'M'}${X(v)},${Y(y[i])}`).join(' ')}" fill="none" stroke="${colors.line}" stroke-width="2"/><text x="${W - R}" y="${H - 2}" text-anchor="end" fill="${colors.text}" font-size="9">${app.esc(xLabel)}</text></svg>`;

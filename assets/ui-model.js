@@ -526,12 +526,12 @@
   app.parseMaterialJson = function parseMaterialJson(text) {
     const data = JSON.parse(text);
     TE.assert(data && typeof data === 'object' && !Array.isArray(data), 'Expected a material JSON object.');
-    if (data.material !== undefined) {
-      TE.assert(data.referenceTemperature === undefined || data.referenceTemperature === 300,
-        'Material properties must be referenced to 300 K.');
-    }
+    TE.assert(data.referenceTemperature === undefined || data.referenceTemperature === 300,
+      'Material properties must be referenced to 300 K.');
     const source = data.material ?? data;
     TE.assert(source && typeof source === 'object' && !Array.isArray(source), 'Expected a material object.');
+    TE.assert(source.referenceTemperature === undefined || source.referenceTemperature === 300,
+      'Material properties must be referenced to 300 K.');
     TE.assert(typeof source.name === 'string' && source.name.trim().length > 0 && source.name.length <= 200,
       'Material name must contain 1–200 characters.');
     const material = {name: source.name.trim()};

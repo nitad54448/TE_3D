@@ -1928,18 +1928,6 @@
               add('electrical.sinkRange', 'Source and sink electrodes must not overlap.');
             }
           }
-          if (c.hallProbes !== undefined) {
-            const probes = c.hallProbes,
-              ok = name => object(probes?.[name]) && [probes[name].x, probes[name].y].every(v => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1);
-            if (!object(probes)) add('hallProbes', 'Define the Hall voltage probes P+ and P−.');
-            else {
-              for (const name of ['plus', 'minus']) if (!ok(name)) add('hallProbes.' + name, 'Probe coordinates must be between 0 and 100 %.');
-              if (ok('plus') && ok('minus') && nxOK && nyOK) {
-                const node = q => Math.round(q.y * c.ny) * (c.nx + 1) + Math.round(q.x * c.nx);
-                if (node(probes.plus) === node(probes.minus)) add('hallProbes.minus', 'P+ and P− snap to the same node. Move them apart.');
-              }
-            }
-          }
           // Each electrode must touch conducting material. Forcing current through a near-insulator next
           // to good conductors (contrast beyond ~1E14) cannot be resolved in double precision.
           if (contacts.source && contacts.sink && Array.isArray(mats) && Array.isArray(c.materialMap) && !errors.some(e => e.path.startsWith('materials') || e.path === 'materialMap')) {
@@ -1974,6 +1962,18 @@
                 }
               });
               if (!connected) add('electrical', TE.electricalConnectionMessage);
+            }
+          }
+        }
+        if (c.hallProbes !== undefined) {
+          const probes = c.hallProbes,
+            ok = name => object(probes?.[name]) && [probes[name].x, probes[name].y].every(v => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1);
+          if (!object(probes)) add('hallProbes', 'Define the Hall voltage probes P+ and P−.');
+          else {
+            for (const name of ['plus', 'minus']) if (!ok(name)) add('hallProbes.' + name, 'Probe coordinates must be between 0 and 100 %.');
+            if (ok('plus') && ok('minus') && nxOK && nyOK) {
+              const node = q => Math.round(q.y * c.ny) * (c.nx + 1) + Math.round(q.x * c.nx);
+              if (node(probes.plus) === node(probes.minus)) add('hallProbes.minus', 'P+ and P− snap to the same node. Move them apart.');
             }
           }
         }
@@ -2254,7 +2254,8 @@
       // Heat-map palette shared by the interactive maps and the exported figures; t from 0 to 1.
       TE.heatColor = t => {
         const stops = [[24, 44, 89], [36, 107, 153], [87, 182, 173], [227, 193, 110], [244, 141, 75]],
-          u = Math.max(0, Math.min(1, t)) * 4,
+          x = typeof t === 'number' && !Number.isNaN(t) ? t : .5,
+          u = Math.max(0, Math.min(1, x)) * 4,
           i = Math.min(3, Math.floor(u)),
           f = u - i;
         return `rgb(${stops[i].map((v, k) => Math.round(v + (stops[i + 1][k] - v) * f)).join(',')})`;
@@ -2409,6 +2410,7 @@
           current = periodic ? r.harmonics.current : [{re: r.current, im: 0}],
           openCircuit = r.config.electrical.kind === 'open_circuit',
           size = z => Math.hypot(z.re, z.im),
+          voltageFloor = Math.max(1e-16, 1e-10 * Math.max(...voltage.map(size))),
           currentFloor = Math.max(1e-15, 1e-10 * Math.max(...current.map(size)));
         let meanPower = r.electricalPower ?? r.terminalVoltage * r.current;
         if (periodic) {
@@ -2417,7 +2419,7 @@
           meanPower /= r.samples;
         }
         const impedance = periodic && !openCircuit && size(current[1]) > currentFloor ? complexRatio(voltage[1], current[1]) : null;
-        return {periodic, voltage, current, impedance, meanPower, openCircuit, currentFloor};
+        return {periodic, voltage, current, impedance, meanPower, openCircuit, voltageFloor, currentFloor};
       };
       // Hall voltage (DC, or the 1ω phasor) with R_xy = V_H/I, when the field acts transversely.
       TE.hallSummary = r => {
@@ -2660,7 +2662,7 @@
             const b = c.thermal[reference];
             ref = signal(b.value);
             refUnit = b.kind === 'flux' ? 'W/m²' : 'K';
-            if (b.kind === 'convection' && b.h === 0) reason = 'Convection reference is inactive (h = 0).';
+            if (b.kind === 'convection' && !((b.h ?? 0) > 0)) reason = 'Convection reference is inactive (h = 0).';
           }
           const a = mag(z),
             refMag = mag(ref),

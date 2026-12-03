@@ -16,7 +16,11 @@
       }),
       tableRows = complex ? app.complexBodeRows(rows) : rows,
       value = v => v === null ? '—' : app.fmt(v),
-      scaleNote = complex ? 'Graphs show the real and imaginary parts of the referenced phasor, magnitude × cos/sin(phase), in physical units (dB does not apply).' : `Graphs follow the selected scale. dB reference: ${app.fmt(options.dbReference ?? 1)} in module units.`;
+      scaleNote = complex
+        ? 'Graphs show the real and imaginary parts of the referenced phasor, magnitude × cos/sin(phase), in physical units (dB does not apply).'
+        : options.scale === 'db'
+          ? `Graphs use the dB scale (reference: ${app.fmt(options.dbReference ?? 1)} in module units).`
+          : 'Graphs use physical units.';
     const page = `<section class="page"><header>THERMOELECTRIC LAB · FREQUENCY SWEEP</header><h1>Bode summary</h1><p>${app.esc(s.status)} · ${s.results.filter(r => r.converged).length}/${s.frequencies.length} converged points. Detailed report below: ${app.fmt(r.frequency)} Hz.</p><p>Quantity: ${app.esc(options.quantity)} · harmonic ${options.harmonic} · reference ${app.esc(options.reference)} · normalization ${app.esc(options.normalization)} · phase threshold ${options.phaseFloor}. Phase ${options.unwrap ? 'unwrapped' : 'wrapped'}.</p><p>Table magnitudes use physical units. ${scaleNote}</p><p>Probe X/Y: ${app.fmt(options.x * 100)}% / ${app.fmt(options.y * 100)}%. Impedance is (source − sink voltage) / current at 1ω. Other phases subtract n times the reference phase. Unconverged points are excluded.</p>${charts.join('')}<table><thead><tr><th>Hz</th><th>Module</th><th>Unit</th><th>Phase °</th>${complex ? '<th>Real</th><th>Imag</th>' : ''}<th>Status</th></tr></thead><tbody>${tableRows.map(v => `<tr><td>${app.fmt(v.frequency)}</td><td>${value(v.magnitude)}</td><td>${app.esc(v.unit)}</td><td>${value(v.phase)}</td>${complex ? `<td>${value(v.real)}</td><td>${value(v.imag)}</td>` : ''}<td>${app.esc(v.reason || 'Converged')}</td></tr>`).join('')}</tbody></table></section>`;
     report.html = report.html.replace('<section class="page">', page + '<section class="page">');
     return report;
@@ -208,7 +212,7 @@
     const t = TE.terminalQuantities(app.result);
     app.download('thermoelectric-3d-spectrum.csv', ['harmonic,frequency_Hz,peak_V,phase_deg,real_V,imag_V,converged,completed_cycles,peak_A,current_phase_deg,real_A,imag_A', ...t.voltage.map((z, n) => {
       const i = t.current[n];
-      return [n, n * (app.result.frequency ?? 0), app.amp(z), app.amp(z) > 1e-16 ? app.phase(z) : '', z.re, z.im, app.result.converged, app.result.periods ?? 0, app.amp(i), app.amp(i) > t.currentFloor ? app.phase(i) : '', i.re, i.im].join(',');
+      return [n, n * (app.result.frequency ?? 0), app.amp(z), app.amp(z) > t.voltageFloor ? app.phase(z) : '', z.re, z.im, app.result.converged, app.result.periods ?? 0, app.amp(i), app.amp(i) > t.currentFloor ? app.phase(i) : '', i.re, i.im].join(',');
     })].join('\n'), 'text/csv');
   };
 })(globalThis.TEApp);

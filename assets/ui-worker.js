@@ -165,6 +165,7 @@
       app.$('bodeCard').hidden = true;
       app.accept(app.checkpoint);
       app.$('badge').textContent = 'STOPPED · UNCONVERGED';
+      app.$('badge').className = 'warning';
       text = ' Showing the latest saved complete cycle of this run; harmonics are provisional.';
     } else if (app.result && !app.sweepResult && app.sameModel(app.result)) {
       // Previous result of the identical model is still valid.
